@@ -226,7 +226,7 @@ def analyze_request(payload: AnalyzeRequest):
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-2.5-flash-lite",
             contents=f"Client Project Request:\n\"\"\"\n{raw_text}\n\"\"\"",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
