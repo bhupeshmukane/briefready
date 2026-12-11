@@ -240,5 +240,8 @@ def analyze_request(payload: AnalyzeRequest):
         parsed["engine_used"] = "gemini-2.5-flash + deterministic-quote-verifier"
         verified_data = post_process_verification(raw_text, parsed)
         return BriefAnalysisResponse(**verified_data)
-    except Exception:
-        return deterministic_fallback(raw_text)
+    except Exception as exc:
+        print(f"[GEMINI_FALLBACK_REASON] {type(exc).__name__}: {exc}")
+        fallback = deterministic_fallback(raw_text)
+        fallback.engine_used = f"deterministic-fallback ({type(exc).__name__})"
+        return fallback
