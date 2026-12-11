@@ -218,30 +218,35 @@ def health():
 @app.post("/api/analyze", response_model=BriefAnalysisResponse)
 def analyze_request(payload: AnalyzeRequest):
     raw_text = payload.project_request.strip()
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"').strip("'")
 
     if not api_key:
         return deterministic_fallback(raw_text)
 
-    try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model="gemini-2.5-flash-lite",
-            contents=f"Client Project Request:\n\"\"\"\n{raw_text}\n\"\"\"",
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                temperature=0.0,
-                response_mime_type="application/json",
-                response_schema=BriefAnalysisResponse,
-            ),
-        )
-        parsed = json.loads(response.text)
-        parsed["original_request"] = raw_text
-        parsed["engine_used"] = "gemini-2.5-flash + deterministic-quote-verifier"
-        verified_data = post_process_verification(raw_text, parsed)
-        return BriefAnalysisResponse(**verified_data)
-    except Exception as exc:
-        print(f"[GEMINI_FALLBACK_REASON] {type(exc).__name__}: {exc}")
-        fallback = deterministic_fallback(raw_text)
-        fallback.engine_used = f"deterministic-fallback ({type(exc).__name__})"
-        return fallback
+    client = genai.Client(api_key=api_key)
+    last_err = ""
+
+    for model_name in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=f"Client Project Request:\n\"\"\"\n{raw_text}\n\"\"\"",
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    temperature=0.0,
+                    response_mime_type="application/json",
+                    response_schema=BriefAnalysisResponse,
+                ),
+            )
+            parsed = json.loads(response.text)
+            parsed["original_request"] = raw_text
+            parsed["engine_used"] = f"{model_name} + deterministic-quote-verifier"
+            verified_data = post_process_verification(raw_text, parsed)
+            return BriefAnalysisResponse(**verified_data)
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+            print(f"[GEMINI_MODEL_ERROR] {model_name} -> {last_err}")
+
+    fallback = deterministic_fallback(raw_text)
+    fallback.engine_used = "deterministic-rule-engine"
+    return fallback
